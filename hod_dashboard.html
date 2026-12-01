@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>HOD Dashboard - Faculty Workload Balancer</title>
+  <style>
+    :root{--bg:#f4f7fb;--card:#fff;--accent:#0b61d6;--muted:#6b7280}
+    body{font-family:Inter, Arial, sans-serif;background:var(--bg);margin:0;padding:28px}
+    .wrap{max-width:1100px;margin:24px auto}
+    header{display:flex;align-items:center;justify-content:space-between}
+    header h1{margin:0;font-size:20px}
+    .subtitle{color:var(--muted);font-size:13px}
+    .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:16px;margin-top:18px}
+    .card{background:var(--card);padding:18px;border-radius:12px;box-shadow:0 6px 18px rgba(2,6,23,0.06);display:flex;align-items:center;gap:12px}
+    .stat-icon{font-size:28px}
+    .stat{font-size:18px;margin:0}
+    .stat-small{color:var(--muted);font-size:13px;margin-top:4px}
+    .actions{margin-top:20px;display:flex;gap:12px}
+    .btn{background:var(--accent);color:#fff;padding:10px 14px;border-radius:8px;border:none;cursor:pointer}
+    .links{display:flex;gap:12px;margin-top:12px}
+    .link{background:#fff;padding:12px;border-radius:8px;border:1px solid #eef2f7;text-decoration:none;color:#0f172a}
+    .section{margin-top:22px}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div>
+        <h1>HOD Dashboard</h1>
+        <div class="subtitle">Main home page</div>
+      </div>
+      <div>
+        <button class="link" id="logout" type="button" style="cursor:pointer">Sign out</button>
+      </div>
+    </header>
+
+    <div class="grid" aria-hidden="false">
+      <div class="card" id="totalFacultyCard" style="cursor:pointer;" onclick="location.href='faculty_manage.html'">
+        <div class="stat-icon">👥</div>
+        <div>
+          <div class="stat" id="totalFacultyCount">0</div>
+          <div class="stat-small">Department faculty</div>
+        </div>
+      </div>
+
+      <div class="card" id="totalCoursesCard" style="cursor:pointer;" onclick="location.href='manage_courses_allocations.html'">
+        <div class="stat-icon">📚</div>
+        <div>
+          <div class="stat" id="totalCoursesCount">0</div>
+          <div class="stat-small">Total courses</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="stat-icon">⚖️</div>
+        <div>
+          <div class="stat" id="fairnessScore">—</div>
+          <div class="stat-small">Fairness score</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="stat-icon">⏱️</div>
+        <div>
+          <div class="stat" id="averageWorkload">—</div>
+          <div class="stat-small">Average weekly workload (hrs)</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="actions">
+        <button class="btn" onclick="location.href='manage_courses_allocations.html?view=allocation'">Generate New Allocation</button>
+        <a class="link" href="shared_faculty.html" style="display:inline-block;padding:10px 14px">Shared faculty requests</a>
+      </div>
+
+      <div class="links">
+        <a class="link" href="faculty_manage.html">Manage faculty</a>
+        <a class="link" href="manage_courses_allocations.html">Manage courses & allocation</a>
+      </div>
+    </div>
+
+    <div class="section">
+      <h3>Overview</h3>
+      <p style="color:var(--muted)" id="hodWelcome">Manage the faculty, courses, timetable, and sharing requests for your department.</p>
+    </div>
+  </div>
+  <script src="/api.js"></script>
+  <script>
+    const format = value => Number(value || 0).toLocaleString(undefined, { maximumFractionDigits: 1 });
+    document.getElementById("logout").addEventListener("click", () => FWB.logout());
+    (async function () {
+      try {
+        const session = await FWB.initialize(["hod"]);
+        const summary = await FWB.request("/api/dashboard");
+        document.querySelector("header h1").textContent = session.user.department + " HOD Dashboard";
+        document.getElementById("hodWelcome").textContent = "Welcome, " + session.user.name + ". Department data is restricted to " + session.user.department + ".";
+        document.getElementById("totalFacultyCount").textContent = format(summary.faculty_count);
+        document.getElementById("totalCoursesCount").textContent = format(summary.course_count);
+        document.getElementById("fairnessScore").textContent = Number(summary.fairness_score).toFixed(2);
+        document.getElementById("averageWorkload").textContent = format(summary.average_workload);
+      } catch (error) {
+        document.getElementById("hodWelcome").textContent = error.message;
+      }
+    })();
+  </script>
+</body>
+</html>

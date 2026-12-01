@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>College Details - Faculty Workload Balancer</title>
+  <style>
+    *{box-sizing:border-box}body{font-family:Inter,Arial,sans-serif;background:#f4f7fb;margin:0;padding:22px;color:#0f172a}
+    .wrap{max-width:1250px;margin:auto}.top{display:flex;justify-content:space-between;align-items:center;gap:10px}
+    h1{font-size:21px;margin:0}nav{display:flex;gap:8px;align-items:center}a,button{padding:9px 12px;border-radius:8px}
+    a{background:#fff;border:1px solid #e2e8f0;text-decoration:none;color:#0f172a;font-size:13px}button{background:#0b61d6;color:#fff;border:0;cursor:pointer}
+    .card{background:#fff;padding:16px;border-radius:12px;box-shadow:0 6px 18px #0206170f;margin-top:16px}
+    table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:10px;border-bottom:1px solid #eef2f7;font-size:13px}
+    .error{color:#b91c1c}.sub{color:#64748b;font-size:13px}
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <header class="top"><div><h1 id="title">College details</h1><div id="description" class="sub"></div></div>
+      <nav><a href="/college_status.html">← College status</a><button id="logout" type="button">Sign out</button></nav>
+    </header>
+    <section class="card"><div id="error" class="error"></div><div style="overflow:auto"><table><thead id="head"></thead><tbody id="rows"></tbody></table></div></section>
+  </main>
+  <script src="/api.js"></script>
+  <script>
+    const columns = {
+      faculty: { title: "Faculty details", description: "Workload is the higher semester total across all departments, avoiding the addition of non-concurrent terms.", headers: ["Faculty ID","Name","Home department","Current workload","Maximum"] },
+      courses: { title: "Course details", description: "All courses stored in the college database.", headers: ["Subject code","Course","Type","Hours / week","Department","Year","Semester"] },
+      workload: { title: "Department workload details", description: "Average current teaching hours per home-department faculty.", headers: ["Department","Faculty","Courses","Average workload","Overloaded faculty"] },
+      fairness: { title: "Department fairness details", description: "Fairness score is calculated from the workload distribution in each department.", headers: ["Department","Faculty","Average workload","Fairness score"] }
+    };
+    const esc = FWB.escapeHtml;
+    function renderRow(metric, item) {
+      if (metric === "faculty") return "<tr><td>" + esc(item.login_id) + "</td><td>" + esc(item.name) + "</td><td>" + esc(item.department) + "</td><td>" + item.load + " hrs</td><td>" + (item.max_workload || "—") + "</td></tr>";
+      if (metric === "courses") return "<tr><td>" + esc(item.code) + "</td><td>" + esc(item.name) + "</td><td>" + esc(item.course_type) + "</td><td>" + item.hours_per_week + "</td><td>" + esc(item.department) + "</td><td>" + esc(item.year) + "</td><td>Semester " + esc(item.semester) + "</td></tr>";
+      if (metric === "workload") return "<tr><td>" + esc(item.department) + "</td><td>" + item.faculty_count + "</td><td>" + item.course_count + "</td><td>" + Number(item.average_workload).toFixed(1) + " hrs</td><td>" + item.overloaded_count + "</td></tr>";
+      return "<tr><td>" + esc(item.department) + "</td><td>" + item.faculty_count + "</td><td>" + Number(item.average_workload).toFixed(1) + " hrs</td><td>" + Number(item.fairness_score).toFixed(2) + "</td></tr>";
+    }
+    document.getElementById("logout").addEventListener("click", () => FWB.logout());
+    (async function () {
+      const metric = new URLSearchParams(location.search).get("metric") || "faculty";
+      const config = columns[metric];
+      if (!config) { document.getElementById("error").textContent = "Unknown detail view."; return; }
+      document.getElementById("title").textContent = config.title;
+      document.getElementById("description").textContent = config.description;
+      document.getElementById("head").innerHTML = "<tr>" + config.headers.map(item => "<th>" + item + "</th>").join("") + "</tr>";
+      try {
+        await FWB.initialize(["super_admin"]);
+        const result = await FWB.request("/api/admin/details?metric=" + encodeURIComponent(metric));
+        let items = result.items;
+        const departmentId = new URLSearchParams(location.search).get("department");
+        if (departmentId && metric === "workload") {
+          const overview = await FWB.request("/api/admin/overview");
+          items = overview.departments.filter(item => String(item.department_id) === departmentId);
+        }
+        document.getElementById("rows").innerHTML = items.map(item => renderRow(metric, item)).join("") ||
+          '<tr><td colspan="' + config.headers.length + '">No records found.</td></tr>';
+      } catch (error) { document.getElementById("error").textContent = error.message; }
+    })();
+  </script>
+</body>
+</html>

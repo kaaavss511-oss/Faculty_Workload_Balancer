@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Role Selection - Faculty Workload Balancer</title>
+  <style>
+    body{font-family:Inter, Arial, sans-serif;background:#f4f7fb;margin:0;display:flex;align-items:center;justify-content:center;height:100vh;padding:24px}
+    .box{background:#fff;padding:28px;border-radius:12px;max-width:720px;width:100%;box-shadow:0 8px 32px rgba(2,6,23,0.08);text-align:center}
+    h1{margin:0;font-size:20px}
+    .sub{color:#6b7280;font-size:13px;margin-top:6px}
+    .roles{display:flex;gap:18px;justify-content:center;margin-top:22px;flex-wrap:wrap}
+    .role{flex:0 0 220px;background:#f9fafb;padding:18px;border-radius:10px;text-align:left;cursor:pointer;border:1px solid #eef2f7}
+    .role a{display:block;color:inherit;text-decoration:none}
+    .role h3{margin:0;font-size:16px}
+    .role p{margin:8px 0 0;color:#475569;font-size:13px}
+    .icon{font-size:26px;margin-right:10px}
+    .role-head{display:flex;align-items:center}
+  </style>
+</head>
+<body>
+  <main class="box" role="main">
+    <h1>Choose your role</h1>
+    <div class="sub">Choose your account type, then verify your ID and password</div>
+
+    <div class="roles">
+      <div class="role">
+        <a href="loginpg.html?role=super_admin">
+          <div class="role-head"><div class="icon">🛡️</div><h3>Super Admin</h3></div>
+          <p>Manage departments, HOD accounts, and college-wide status.</p>
+        </a>
+      </div>
+
+      <div class="role">
+        <a href="loginpg.html?role=hod">
+          <div class="role-head"><div class="icon">👩‍💼</div><h3>HOD</h3></div>
+          <p>Manage your department, faculty, courses, and allocation.</p>
+        </a>
+      </div>
+
+      <div class="role">
+        <a href="loginpg.html?role=faculty">
+          <div class="role-head"><div class="icon">👨‍🏫</div><h3>Faculty</h3></div>
+          <p>View your personal workload and department-colour timetable.</p>
+        </a>
+      </div>
+    </div>
+  </main>
+</body>
+</html>

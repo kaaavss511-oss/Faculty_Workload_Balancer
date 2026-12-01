@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Shared Faculty - Faculty Workload Balancer</title>
+  <style>
+    *{box-sizing:border-box}body{font-family:Inter,Arial,sans-serif;background:#f4f7fb;margin:0;padding:20px;color:#0f172a}
+    .wrap{max-width:1100px;margin:auto}.top{display:flex;justify-content:space-between;align-items:center;gap:12px}
+    h1{font-size:21px;margin:0}.sub,.hint{color:#64748b;font-size:13px;margin-top:5px}
+    nav{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+    a,button{padding:9px 12px;border-radius:8px}a{background:#fff;border:1px solid #e2e8f0;text-decoration:none;color:#0f172a;font-size:13px}
+    button{border:0;background:#0b61d6;color:#fff;cursor:pointer}.secondary{background:#fff;color:#334155;border:1px solid #e2e8f0}
+    .card{background:#fff;padding:16px;border-radius:12px;box-shadow:0 6px 18px #0206170f;margin-top:14px}
+    table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:10px;border-bottom:1px solid #eef2f7;font-size:13px}
+    label{display:block;color:#475569;font-size:13px;font-weight:600;max-width:540px}
+    select{width:100%;margin-top:6px;padding:9px;border:1px solid #dbe2ea;border-radius:8px}
+    .message{color:#b91c1c;min-height:18px;font-size:13px}.status{border-radius:99px;background:#f1f5f9;padding:4px 8px;font-size:11px}
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <header class="top">
+      <div><h1>Cross-department faculty</h1><div class="sub" id="department"></div></div>
+      <nav><a href="/hod_dashboard.html">Dashboard</a><a href="/faculty_manage.html">Manage faculty</a><a href="/manage_courses_allocations.html">Courses & allocation</a><button class="secondary" id="logout" type="button">Sign out</button></nav>
+    </header>
+    <section class="card">
+      <h2 style="font-size:16px">Request a shared faculty member</h2>
+      <p class="hint">The home department HOD must approve before you can assign a faculty member. Home profile, password, and delete controls remain restricted to the home HOD.</p>
+      <form id="requestForm">
+        <label>Faculty from another department<select id="eligibleFaculty" required><option value="">Loading…</option></select></label>
+        <button type="submit" style="margin-top:10px">Send sharing request</button>
+      </form>
+      <div id="requestMessage" class="message" role="status"></div>
+    </section>
+    <section class="card">
+      <h2 style="font-size:16px">Sharing requests</h2>
+      <div style="overflow:auto"><table><thead><tr><th>Faculty</th><th>Home department</th><th>Requesting department</th><th>Status</th><th>Action</th></tr></thead><tbody id="shareRows"></tbody></table></div>
+    </section>
+  </main>
+  <script src="/api.js"></script>
+  <script>
+    const message = document.getElementById("requestMessage");
+    async function load() {
+      const session = await FWB.initialize(["hod"]);
+      document.getElementById("department").textContent = session.user.department + " · " + session.user.name;
+      const [shares, eligible] = await Promise.all([
+        FWB.request("/api/shares"),
+        FWB.request("/api/shares/eligible-faculty")
+      ]);
+      const select = document.getElementById("eligibleFaculty");
+      select.innerHTML = '<option value="">Select faculty</option>' + eligible.faculty.map(person =>
+        '<option value="' + person.id + '">' + FWB.escapeHtml(person.name) + " · " + FWB.escapeHtml(person.home_department) + " · " + FWB.escapeHtml(person.login_id) + "</option>"
+      ).join("");
+      const tbody = document.getElementById("shareRows");
+      tbody.innerHTML = "";
+      shares.requests.forEach(item => {
+        const homeHod = item.home_department === session.user.department;
+        const pending = item.status === "pending";
+        const actions = homeHod && pending
+          ? '<button data-id="' + item.id + '" data-decision="approved">Approve</button> <button class="secondary" data-id="' + item.id + '" data-decision="rejected">Reject</button>'
+          : '<span class="status">' + (homeHod ? "Home department" : "Request status") + "</span>";
+        const row = document.createElement("tr");
+        row.innerHTML = "<td>" + FWB.escapeHtml(item.faculty_name) + " (" + FWB.escapeHtml(item.login_id) + ")</td><td>" +
+          FWB.escapeHtml(item.home_department) + "</td><td>" + FWB.escapeHtml(item.requesting_department) +
+          '</td><td><span class="status">' + FWB.escapeHtml(item.status) + "</span></td><td>" + actions + "</td>";
+        tbody.appendChild(row);
+      });
+      tbody.querySelectorAll("button[data-decision]").forEach(button => button.addEventListener("click", async function () {
+        try {
+          await FWB.request("/api/shares/" + button.dataset.id + "/decision", {
+            method: "POST", body: { decision: button.dataset.decision }
+          });
+          await load();
+        } catch (error) { message.textContent = error.message; }
+      }));
+    }
+    document.getElementById("requestForm").addEventListener("submit", async function (event) {
+      event.preventDefault();
+      message.textContent = "";
+      try {
+        await FWB.request("/api/shares", {
+          method: "POST", body: { faculty_id: Number(document.getElementById("eligibleFaculty").value) }
+        });
+        message.textContent = "Request sent to the faculty member's home HOD.";
+        await load();
+      } catch (error) { message.textContent = error.message; }
+    });
+    document.getElementById("logout").addEventListener("click", () => FWB.logout().catch(error => { message.textContent = error.message; }));
+    load().catch(error => { message.textContent = error.message; });
+  </script>
+</body>
+</html>

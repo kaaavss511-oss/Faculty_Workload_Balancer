@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Faculty Workload Balancer - Login</title>
+    <style>
+        :root{ --bg:#f4f7fb; --card:#ffffff; --accent:#1565c0; --muted:#6b7280 }
+        *{box-sizing:border-box}
+        body{font-family:Inter, Arial, sans-serif;background:var(--bg);margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px}
+        .card{width:100%;max-width:420px;background:var(--card);border-radius:12px;padding:32px;box-shadow:0 6px 24px rgba(16,24,40,0.08);text-align:center}
+        h1{margin:0;font-size:20px;color:#0f172a}
+        .lead{font-size:12px;color:var(--muted);margin-top:6px}
+        form{margin-top:20px;text-align:left}
+        label{display:block;font-size:13px;color:#111827;margin-bottom:6px}
+        input{width:100%;padding:10px 12px;border:1px solid #e6e9ef;border-radius:8px;font-size:14px;margin-bottom:14px}
+        .actions{display:flex;align-items:center;justify-content:space-between;margin-top:6px}
+        .forgot{font-size:13px;color:var(--accent);text-decoration:none}
+        .btn{width:100%;padding:12px;border-radius:8px;border:none;background:var(--accent);color:#fff;font-weight:600;font-size:15px;cursor:pointer}
+        .small-note{font-size:12px;color:var(--muted);margin-top:10px;text-align:center}
+        @media (max-width:420px){.card{padding:20px}}
+    </style>
+</head>
+<body>
+    <main class="card" role="main" aria-labelledby="pageTitle">
+        <h1 id="pageTitle">Faculty Workload Balancer</h1>
+        <div class="lead" id="roleLabel">Sign in with your account ID</div>
+
+        <form id="loginForm" aria-label="Login form">
+            <div>
+                <label for="loginId">ID</label>
+                <input id="loginId" name="login_id" placeholder="Enter your account ID" required autocomplete="username">
+            </div>
+
+            <div>
+                <label for="password">Password</label>
+                <input id="password" name="password" type="password" placeholder="Enter your password" required autocomplete="current-password">
+            </div>
+
+            <button class="btn" type="submit">Sign in</button>
+
+            <div class="small-note" id="message" role="alert"></div>
+        </form>
+        <div class="actions"><a class="forgot" href="role_selection.html">← Choose a different role</a></div>
+    </main>
+    <script src="/api.js"></script>
+    <script>
+        const role = new URLSearchParams(location.search).get("role");
+        const labels = { super_admin: "Super Admin", hod: "HOD", faculty: "Faculty" };
+        if (!labels[role]) location.replace("/role_selection.html");
+        else document.getElementById("roleLabel").textContent = "Sign in as " + labels[role];
+        document.getElementById("loginForm").addEventListener("submit", async function (event) {
+            event.preventDefault();
+            const form = event.currentTarget;
+            const message = document.getElementById("message");
+            message.textContent = "";
+            try {
+                const result = await FWB.request("/api/auth/login", {
+                    method: "POST",
+                    body: { login_id: form.login_id.value.trim(), password: form.password.value, role: role }
+                });
+                location.replace(result.redirect);
+            } catch (error) {
+                message.textContent = error.message;
+            }
+        });
+    </script>
+</body>
+</html>

@@ -1,0 +1,7 @@
+__pycache__/
+*.py[cod]
+faculty_workload.sqlite3
+faculty_workload.sqlite3-shm
+faculty_workload.sqlite3-wal
+.venv/
+venv/

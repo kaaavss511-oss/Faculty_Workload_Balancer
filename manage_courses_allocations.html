@@ -1,0 +1,378 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Courses & Allocation - Faculty Workload Balancer</title>
+  <style>
+    *{box-sizing:border-box}body{font-family:Inter,Arial,sans-serif;background:#f4f7fb;margin:0;color:#0f172a}
+    .shell{max-width:1500px;margin:auto;padding:20px}.top{display:flex;align-items:center;justify-content:space-between;margin-bottom:16px;gap:12px}
+    h1{font-size:21px;margin:0 0 4px}.subtitle,.hint{color:#64748b;font-size:13px}.nav,.tabs,.toolbar,.period-tools,.filters{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+    .nav a,.tab,.btn{border-radius:8px;padding:9px 12px}.nav a{background:#fff;border:1px solid #e2e8f0;text-decoration:none;color:#0f172a;font-size:13px}
+    .tab,.btn{border:1px solid #dbe2ea;background:#fff;color:#334155;cursor:pointer}.btn.primary,.tab.active{background:#0b61d6;color:#fff;border-color:#0b61d6}.btn.danger{color:#b91c1c;border-color:#fecaca}
+    .tabs{margin-bottom:14px}.card{background:#fff;border-radius:12px;box-shadow:0 6px 18px #0206170f;padding:16px}.hidden{display:none}
+    .toolbar{justify-content:space-between;margin-bottom:12px}.toolbar h2{font-size:16px;margin:0}
+    table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:9px;border-bottom:1px solid #eef2f7;font-size:13px}
+    th{color:#475569}.actions{white-space:nowrap}.actions button{margin-right:5px;font-size:12px}
+    .form-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+    label{display:block;color:#475569;font-size:12px;font-weight:700}
+    input,select{width:100%;margin-top:5px;padding:8px;border:1px solid #dbe2ea;border-radius:7px;background:#fff}
+    .allocation-layout{display:grid;grid-template-columns:minmax(0,1fr) 280px;gap:14px}
+    .allocation-card{overflow:auto}.filters{margin:12px 0}.filters label{min-width:120px}
+    .period-tools span{font-size:13px;color:#64748b}.timetable{min-width:920px;border-collapse:separate;border-spacing:0}
+    .timetable th,.timetable td{border:1px solid #e2e8f0;padding:6px;vertical-align:top}
+    .timetable th{background:#f8fafc;text-align:center}.timetable td:first-child{font-weight:700;text-align:center;min-width:92px;background:#f8fafc}
+    .slot{min-height:84px}.slot select{font-size:11px;margin:3px 0;padding:6px}
+    .load-card{margin-bottom:9px;border:1px solid #e2e8f0;border-radius:9px;padding:10px}
+    .load-head{display:flex;justify-content:space-between;gap:8px;font-size:12px;font-weight:700}.load-hours{color:#64748b;white-space:nowrap}
+    .bar{height:7px;background:#e2e8f0;border-radius:99px;margin-top:8px;overflow:hidden}.bar span{display:block;height:100%;background:#16a34a}
+    .bar.over span{background:#dc2626}.notice{display:none;padding:10px 12px;border-radius:8px;margin-bottom:10px;font-size:13px}
+    .notice.error{display:block;background:#fef2f2;color:#991b1b;border:1px solid #fecaca}.notice.warning{display:block;background:#fffbeb;color:#92400e;border:1px solid #fde68a}
+    .notice.success{display:block;background:#ecfdf5;color:#166534;border:1px solid #bbf7d0}
+    .generator-warning{margin:12px 0;padding:12px;border:1px solid #fcd34d;background:#fffbeb;border-radius:9px;color:#78350f;font-size:13px}
+    .generator-warning h3{margin:0 0 7px;font-size:14px}.generator-warning ul{margin:6px 0;padding-left:20px}
+    .suggestion{margin:8px 0;padding:9px;background:#fff;border:1px solid #fde68a;border-radius:7px}
+    @media(max-width:1000px){.allocation-layout{grid-template-columns:1fr}}
+  </style>
+</head>
+<body>
+  <main class="shell">
+    <header class="top">
+      <div><h1>Courses & Allocation</h1><div class="subtitle" id="departmentLabel">Loading department…</div></div>
+      <nav class="nav"><a href="/hod_dashboard.html">Dashboard</a><a href="/faculty_manage.html">Faculty</a><a href="/shared_faculty.html">Shared faculty</a><button class="btn" id="logout" type="button">Sign out</button></nav>
+    </header>
+    <div class="tabs">
+      <button class="tab active" id="courseTab" type="button">Courses</button>
+      <button class="tab" id="allocationTab" type="button">Time table allocation</button>
+    </div>
+    <div id="notice" class="notice" role="status"></div>
+    <section id="coursesView">
+      <div class="card">
+        <div class="toolbar"><h2>Department courses</h2><button class="btn primary" id="openCourseForm" type="button">+ Add course</button></div>
+        <div class="filters">
+          <label>Year<select id="courseYearFilter"><option>1</option><option>2</option><option>3</option><option>4</option></select></label>
+          <label>Semester<select id="courseSemesterFilter"><option value="1">Semester 1</option><option value="2">Semester 2</option></select></label>
+        </div>
+        <div style="overflow:auto"><table><thead><tr><th>Subject code</th><th>Course</th><th>Type</th><th>Hours / week</th><th>Year</th><th>Semester</th><th>Actions</th></tr></thead><tbody id="courseRows"></tbody></table></div>
+      </div>
+      <div class="card hidden" id="courseFormCard" style="margin-top:12px">
+        <h2 id="courseFormTitle" style="font-size:16px">Add course</h2>
+        <form id="courseForm">
+          <div class="form-grid">
+            <label>Subject code<input name="code" required maxlength="40"></label>
+            <label>Course name<input name="courseName" required maxlength="120"></label>
+            <label>Type<select name="type"><option>Theory</option><option>Lab</option></select></label>
+            <label>Hours / week<input name="hours" type="number" min="1" max="40" required></label>
+            <label>Year<select name="year"><option>1</option><option>2</option><option>3</option><option>4</option></select></label>
+            <label>Semester<select name="semester"><option value="1">Semester 1</option><option value="2">Semester 2</option></select></label>
+          </div>
+          <div style="margin-top:12px"><button class="btn primary" type="submit">Save course</button><button class="btn" id="cancelCourse" type="button">Cancel</button></div>
+        </form>
+      </div>
+    </section>
+    <section id="allocationView" class="hidden">
+      <div class="allocation-layout">
+        <div class="card allocation-card">
+          <div class="period-tools"><span id="periodCountLabel"></span><label>Working days<select id="workingDays"><option value="6">6 days (Mon–Sat)</option><option value="7">7 days (Mon–Sun)</option></select></label><button class="btn" id="addPeriod" type="button">+ Add period</button><button class="btn" id="removePeriod" type="button">− Remove last period</button></div>
+          <div class="filters">
+            <label>Year<select id="yearFilter"><option>1</option><option>2</option><option>3</option><option>4</option></select></label>
+            <label>Semester<select id="semesterFilter"><option value="1">Semester 1</option><option value="2">Semester 2</option></select></label>
+            <button class="btn primary" id="saveAllocation" type="button">Save timetable</button>
+            <button class="btn primary" id="generateAllocation" type="button">✨ Generate new allocation</button>
+          </div>
+          <p class="hint">Automatic generation respects course weekly hours, faculty preferences and expertise, maximum workload, daily teaching limits, and cross-department time conflicts. An incomplete result is previewed without changing the saved timetable.</p>
+          <div id="generatorWarning" class="generator-warning hidden" role="status"></div>
+          <table class="timetable"><thead id="gridHead"></thead><tbody id="gridBody"></tbody></table>
+        </div>
+        <aside class="card"><h2 style="font-size:16px">Faculty total load</h2><div class="hint">Hours include approved assignments from every department.</div><div id="facultyLoads" style="margin-top:12px"></div></aside>
+      </div>
+    </section>
+  </main>
+  <script src="/api.js"></script>
+  <script>
+    let courses = [];
+    let faculty = [];
+    let allocations = [];
+    let periodCount = 6;
+    let workingDays = 6;
+    let editingCourse = null;
+    const allDays = ["Monday","Tuesday","Wednesday","Thursday","Friday","Saturday","Sunday"];
+    let days = allDays.slice(0, workingDays);
+    const safe = FWB.escapeHtml;
+    const noticeElement = document.getElementById("notice");
+    function notice(type, text) { noticeElement.className = "notice " + type; noticeElement.textContent = text; }
+    async function refreshData() {
+      const results = await Promise.all([
+        FWB.request("/api/courses"),
+        FWB.request("/api/faculty?semester=" + document.getElementById("semesterFilter").value),
+        FWB.request("/api/allocations?year=" + document.getElementById("yearFilter").value +
+          "&semester=" + document.getElementById("semesterFilter").value),
+        FWB.request("/api/settings")
+      ]);
+      courses = results[0].courses;
+      faculty = results[1].faculty;
+      allocations = results[2].allocations;
+      periodCount = results[3].period_count;
+      workingDays = results[3].working_days;
+      days = allDays.slice(0, workingDays);
+      document.getElementById("workingDays").value = String(workingDays);
+      const occupiedYearSlots = new Set();
+      const legacyOverlap = allocations.some(item => {
+        const key = [item.year, item.day, item.period].join("|");
+        if (occupiedYearSlots.has(key)) return true;
+        occupiedYearSlots.add(key);
+        return false;
+      });
+      renderCourses(); renderGrid(); renderFacultyLoads();
+      if (legacyOverlap) {
+        notice("warning", "Older section-based data has multiple classes in a year/time slot. Review the selected year; saving that year keeps one class per slot.");
+      }
+    }
+    function renderCourses() {
+      const year = document.getElementById("courseYearFilter").value;
+      const semester = document.getElementById("courseSemesterFilter").value;
+      document.getElementById("courseRows").innerHTML = courses.filter(course =>
+        String(course.year) === year && String(course.semester) === semester
+      ).map(course =>
+        "<tr><td>" + safe(course.code) + "</td><td>" + safe(course.name) + "</td><td>" + safe(course.course_type) +
+        "</td><td>" + course.hours_per_week + "</td><td>" + safe(course.year) + "</td><td>Semester " + safe(course.semester) +
+        '</td><td class="actions"><button class="btn edit-course" data-id="' + course.id + '">Edit</button><button class="btn danger delete-course" data-id="' + course.id + '">Delete</button></td></tr>'
+      ).join("");
+      document.querySelectorAll(".edit-course").forEach(button => button.addEventListener("click", () => openEditCourse(Number(button.dataset.id))));
+      document.querySelectorAll(".delete-course").forEach(button => button.addEventListener("click", () => deleteCourse(Number(button.dataset.id))));
+    }
+    function renderGrid() {
+      const year = document.getElementById("yearFilter").value;
+      document.getElementById("periodCountLabel").textContent = periodCount + " periods per day";
+      document.getElementById("addPeriod").disabled = periodCount >= 16;
+      document.getElementById("removePeriod").disabled = periodCount <= 1;
+      document.getElementById("gridHead").innerHTML = "<tr><th>Day / Period</th>" +
+        Array.from({ length: periodCount }, (_, index) => "<th>Period " + (index + 1) + "</th>").join("") + "</tr>";
+      const semester = document.getElementById("semesterFilter").value;
+      const visibleCourses = courses.filter(course =>
+        String(course.year) === year && String(course.semester) === semester
+      );
+      document.getElementById("gridBody").innerHTML = days.map(day =>
+        "<tr><td>" + day + "</td>" + Array.from({ length: periodCount }, (_, index) => {
+          const period = index + 1;
+          const saved = allocations.find(item => item.day === day && item.period === period &&
+            String(item.year) === year && String(item.semester) === semester);
+          const courseOptions = visibleCourses.map(course =>
+            '<option value="' + course.id + '"' + (saved && saved.course_id === course.id ? " selected" : "") + ">" +
+            safe(course.code) + " · " + safe(course.name) + "</option>"
+          ).join("");
+          const facultyOptions = faculty.map(person =>
+            '<option value="' + person.id + '"' + (saved && saved.faculty_id === person.id ? " selected" : "") + ">" +
+            safe(person.name) + (person.shared ? " · shared" : "") + "</option>"
+          ).join("");
+          return '<td><div class="slot"><select class="course-select" data-day="' + day + '" data-period="' + period + '"><option value="">— No course —</option>' +
+            courseOptions + '</select><select class="faculty-select" data-day="' + day + '" data-period="' + period +
+            '"><option value="">— Faculty —</option>' + facultyOptions + "</select></div></td>";
+        }).join("") + "</tr>"
+      ).join("");
+    }
+    function renderFacultyLoads() {
+      document.getElementById("facultyLoads").innerHTML = faculty.map(person => {
+        const max = Number(person.max_workload || 0);
+        const load = Number(person.current_load || 0);
+        const percent = max ? Math.min(100, Math.round(load / max * 100)) : 0;
+        const status = max && load > max ? "over" : "";
+        return '<div class="load-card"><div class="load-head"><span>' + safe(person.name) + (person.shared ? " · shared" : "") +
+          '</span><span class="load-hours">' + load + "/" + (max || "—") + ' hrs</span></div><div class="bar ' + status +
+          '"><span style="width:' + percent + '%"></span></div></div>';
+      }).join("") || '<p class="hint">No faculty accounts available.</p>';
+    }
+    function setCourseForm(course) {
+      const form = document.getElementById("courseForm");
+      form.elements.code.value = course ? course.code : "";
+      form.elements.courseName.value = course ? course.name : "";
+      form.elements.type.value = course ? course.course_type : "Theory";
+      form.elements.hours.value = course ? course.hours_per_week : "";
+      form.elements.year.value = course ? course.year : document.getElementById("courseYearFilter").value;
+      form.elements.semester.value = course ? course.semester : document.getElementById("courseSemesterFilter").value;
+    }
+    function openEditCourse(id) {
+      editingCourse = courses.find(course => course.id === id);
+      if (!editingCourse) return;
+      setCourseForm(editingCourse);
+      document.getElementById("courseFormTitle").textContent = "Edit course";
+      document.getElementById("courseFormCard").classList.remove("hidden");
+    }
+    async function deleteCourse(id) {
+      if (!confirm("Delete this course and its timetable allocations?")) return;
+      try { await FWB.request("/api/courses/" + id, { method: "DELETE" }); await refreshData(); }
+      catch (error) { notice("error", error.message); }
+    }
+    document.getElementById("openCourseForm").addEventListener("click", function () {
+      editingCourse = null; setCourseForm(null);
+      document.getElementById("courseFormTitle").textContent = "Add course";
+      document.getElementById("courseFormCard").classList.remove("hidden");
+    });
+    document.getElementById("cancelCourse").addEventListener("click", () => document.getElementById("courseFormCard").classList.add("hidden"));
+    document.getElementById("courseForm").addEventListener("submit", async function (event) {
+      event.preventDefault();
+      const form = event.currentTarget;
+      const data = {
+        code: form.elements.code.value.trim(), name: form.elements.courseName.value.trim(),
+        type: form.elements.type.value, hours: Number(form.elements.hours.value),
+        year: form.elements.year.value, semester: form.elements.semester.value
+      };
+      try {
+        await FWB.request(editingCourse ? "/api/courses/" + editingCourse.id : "/api/courses", {
+          method: editingCourse ? "PUT" : "POST", body: data
+        });
+        document.getElementById("courseFormCard").classList.add("hidden");
+        await refreshData(); notice("success", "Course saved.");
+      } catch (error) { notice("error", error.message); }
+    });
+    async function saveTimetable() {
+      const year = document.getElementById("yearFilter").value;
+      const semester = document.getElementById("semesterFilter").value;
+      const current = [];
+      document.querySelectorAll(".course-select").forEach(courseSelect => {
+        const cell = courseSelect.closest("td");
+        const facultySelect = cell.querySelector(".faculty-select");
+        if (!courseSelect.value && !facultySelect.value) return;
+        if (!courseSelect.value || !facultySelect.value) throw new Error("Choose both a course and faculty for every filled time slot.");
+        current.push({
+          course_id: Number(courseSelect.value), faculty_id: Number(facultySelect.value),
+          day: courseSelect.dataset.day, period: Number(courseSelect.dataset.period)
+        });
+      });
+      const result = await FWB.request("/api/allocations", {
+        method: "PUT", body: { year: year, semester: semester, allocations: current }
+      });
+      await refreshData();
+      notice("success", "Saved " + result.saved + " timetable periods for Year " + year +
+        ", Semester " + semester + ". Workload includes all departments.");
+    }
+    document.getElementById("saveAllocation").addEventListener("click", () => {
+      try { saveTimetable().catch(error => notice("error", error.message)); }
+      catch (error) { notice("error", error.message); }
+    });
+    document.getElementById("generateAllocation").addEventListener("click", async function () {
+      const year = document.getElementById("yearFilter").value;
+      const semester = document.getElementById("semesterFilter").value;
+      if (!confirm("Generate a timetable for Year " + year + ", Semester " + semester +
+        "? A complete schedule will replace this term's current timetable.")) return;
+      try {
+        const result = await FWB.request("/api/allocations/generate", {
+          method: "POST", body: { year: year, semester: semester }
+        });
+        if (!result.complete) {
+          showGenerationWarning(result);
+          notice("warning", "Generation incomplete. The saved timetable was not changed.");
+          return;
+        }
+        document.getElementById("generatorWarning").classList.add("hidden");
+        await refreshData();
+        notice("success", result.message + " " + result.saved + " periods assigned.");
+      } catch (error) { notice("error", error.message); }
+    });
+    function showGenerationWarning(result) {
+      const box = document.getElementById("generatorWarning");
+      const reasonMessages = {
+        max_workload: "all eligible faculty have reached their maximum workload",
+        daily_limit: "faculty have reached the daily teaching limit",
+        no_faculty: "no current-department faculty are available",
+        capacity_or_conflict: "remaining slots are blocked by workload or timetable conflicts"
+      };
+      const reason = reasonMessages[result.reason] || reasonMessages.capacity_or_conflict;
+      let html = "<strong>Extra faculty needed: " + Number(result.unassigned_periods) +
+        " periods unassigned (" + reason + ").</strong><ul>" +
+        (result.unassigned_courses || []).map(course =>
+          "<li>" + safe(course.code) + " · " + safe(course.name) + ": " +
+          Number(course.unassigned) + " period(s) missing</li>"
+        ).join("") + "</ul><h3>Find shared faculty from other departments</h3>";
+      const suggestions = result.shared_suggestions || [];
+      if (!suggestions.length || !suggestions.some(item => item.candidates.length)) {
+        html += "<p>No eligible, available faculty matched these courses.</p>";
+      }
+      suggestions.forEach(item => {
+        html += '<div class="suggestion"><strong>' + safe(item.code) + " · " +
+          Number(item.periods_needed) + " period(s) needed</strong>";
+        if (!item.candidates.length) {
+          html += "<div>No available expertise-matched faculty found.</div>";
+        } else {
+          html += item.candidates.map(person => {
+            const slots = person.available_slots.map(slot => safe(slot.day) + " P" + slot.period).join(", ");
+            const status = person.request_status === "pending";
+            return '<div>' + safe(person.name) + " · " + safe(person.home_department) +
+              " · " + Number(person.current_load) + "/" + (Number(person.max_workload) || "—") +
+              " hrs · Free: " + slots + " " +
+              (status
+                ? '<button class="btn" disabled>Request pending</button>'
+                : '<button class="btn request-share" data-faculty-id="' + Number(person.faculty_id) + '">Request sharing</button>') +
+              "</div>";
+          }).join("");
+        }
+        html += "</div>";
+      });
+      box.innerHTML = html;
+      box.classList.remove("hidden");
+      box.querySelectorAll(".request-share").forEach(button => button.addEventListener("click", async () => {
+        button.disabled = true;
+        try {
+          await FWB.request("/api/shares", {
+            method: "POST", body: { faculty_id: Number(button.dataset.facultyId) }
+          });
+          button.textContent = "Request pending";
+          notice("success", "Sharing request sent. The faculty member's home HOD must approve it.");
+        } catch (error) {
+          button.disabled = false;
+          notice("error", error.message);
+        }
+      }));
+    }
+    async function changePeriods(delta) {
+      const next = periodCount + delta;
+      if (next < 1 || next > 16) return;
+      try {
+        const result = await FWB.request("/api/settings", { method: "PUT", body: { period_count: next } });
+        periodCount = result.period_count; renderGrid();
+      } catch (error) { notice("error", error.message); }
+    }
+    async function changeWorkingDays(value) {
+      try {
+        const result = await FWB.request("/api/settings", {
+          method: "PUT", body: { working_days: Number(value) }
+        });
+        workingDays = result.working_days;
+        days = allDays.slice(0, workingDays);
+        renderGrid();
+      } catch (error) {
+        document.getElementById("workingDays").value = String(workingDays);
+        notice("error", error.message);
+      }
+    }
+    document.getElementById("addPeriod").addEventListener("click", () => changePeriods(1));
+    document.getElementById("removePeriod").addEventListener("click", () => changePeriods(-1));
+    function reloadTerm() {
+      document.getElementById("generatorWarning").classList.add("hidden");
+      refreshData().catch(error => notice("error", error.message));
+    }
+    document.getElementById("yearFilter").addEventListener("change", reloadTerm);
+    document.getElementById("semesterFilter").addEventListener("change", reloadTerm);
+    document.getElementById("courseYearFilter").addEventListener("change", renderCourses);
+    document.getElementById("courseSemesterFilter").addEventListener("change", renderCourses);
+    document.getElementById("workingDays").addEventListener("change", event => changeWorkingDays(event.target.value));
+    document.getElementById("courseTab").addEventListener("click", () => switchView("courses"));
+    document.getElementById("allocationTab").addEventListener("click", () => switchView("allocation"));
+    function switchView(view) {
+      document.getElementById("coursesView").classList.toggle("hidden", view !== "courses");
+      document.getElementById("allocationView").classList.toggle("hidden", view !== "allocation");
+      document.getElementById("courseTab").classList.toggle("active", view === "courses");
+      document.getElementById("allocationTab").classList.toggle("active", view === "allocation");
+    }
+    document.getElementById("logout").addEventListener("click", () => FWB.logout());
+    (async function init() {
+      try {
+        const session = await FWB.initialize(["hod"]);
+        document.getElementById("departmentLabel").textContent = session.user.department + " · " + session.user.name;
+        await refreshData();
+        if (new URLSearchParams(location.search).get("view") === "allocation") switchView("allocation");
+      } catch (error) { notice("error", error.message); }
+    })();
+  </script>
+</body>
+</html>

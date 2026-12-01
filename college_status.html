@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>College Status - Faculty Workload Balancer</title>
+  <style>
+    *{box-sizing:border-box}body{font-family:Inter,Arial,sans-serif;background:#f4f7fb;margin:0;padding:22px;color:#0f172a}
+    .wrap{max-width:1400px;margin:auto}.top{display:flex;justify-content:space-between;align-items:center;gap:12px}
+    h1{font-size:21px;margin:0}.sub{color:#64748b;font-size:13px;margin-top:5px}
+    nav{display:flex;gap:8px;align-items:center;flex-wrap:wrap}a,button{padding:9px 12px;border-radius:8px}
+    a{background:#fff;border:1px solid #e2e8f0;text-decoration:none;color:#0f172a;font-size:13px}button{border:0;background:#0b61d6;color:#fff;cursor:pointer}
+    .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;margin:18px 0}
+    .metric{background:#fff;padding:16px;border-radius:11px;box-shadow:0 6px 18px #0206170f;text-decoration:none;color:#0f172a}
+    .metric span{font-size:12px;color:#64748b}.metric strong{display:block;font-size:22px;margin-top:6px}
+    .card{background:#fff;padding:16px;border-radius:12px;box-shadow:0 6px 18px #0206170f;margin-top:14px}
+    table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:9px;border-bottom:1px solid #eef2f7;font-size:13px}
+    .chart-row{display:grid;grid-template-columns:150px minmax(100px,1fr) 65px;gap:10px;align-items:center;margin:10px 0;font-size:12px}
+    .track{height:13px;background:#e2e8f0;border-radius:99px;overflow:hidden}.track span{display:block;height:100%;background:#0b61d6;border-radius:99px}
+    .badge{padding:4px 8px;border-radius:99px;font-size:11px;font-weight:700}.normal{background:#dcfce7;color:#166534}.near_limit{background:#fef3c7;color:#92400e}.overloaded{background:#fee2e2;color:#991b1b}
+    .error{color:#b91c1c;font-size:13px}
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <header class="top"><div><h1>Overall college status</h1><div id="welcome" class="sub">Super Admin only · live database metrics</div></div>
+      <nav><a href="/super_admin_dashboard.html">Dashboard</a><a href="/manage_hods.html">Manage HODs</a><button id="logout" type="button">Sign out</button></nav>
+    </header>
+    <section class="cards">
+      <a class="metric" href="/college_details.html?metric=faculty"><span>Total faculty</span><strong id="totalFaculty">—</strong></a>
+      <a class="metric" href="/college_details.html?metric=courses"><span>Total courses</span><strong id="totalCourses">—</strong></a>
+      <a class="metric" href="/college_details.html?metric=fairness"><span>Fairness score</span><strong id="fairness">—</strong></a>
+      <a class="metric" href="/college_details.html?metric=workload"><span>Average workload</span><strong id="average">—</strong></a>
+    </section>
+    <div id="error" class="error"></div>
+    <section class="card">
+      <h2 style="font-size:16px">Department comparison</h2>
+      <div style="overflow:auto"><table><thead><tr><th>Department</th><th>Faculty</th><th>Courses</th><th>Average workload</th><th>Fairness</th><th>Overloaded faculty</th><th>Details</th></tr></thead><tbody id="departmentRows"></tbody></table></div>
+    </section>
+    <section class="card"><h2 style="font-size:16px">Average workload by department</h2><div id="workloadChart"></div></section>
+    <section class="card"><h2 style="font-size:16px">Faculty approaching or exceeding their limit</h2><div style="overflow:auto"><table><thead><tr><th>Faculty</th><th>Home department</th><th>Current workload</th><th>Maximum</th><th>Status</th></tr></thead><tbody id="alerts"></tbody></table></div></section>
+    <section class="card"><h2 style="font-size:16px">Faculty teaching outside their home department</h2><div style="overflow:auto"><table><thead><tr><th>Faculty</th><th>Home department</th><th>Teaching in</th><th>Borrowed hours</th><th>Total load</th></tr></thead><tbody id="sharedRows"></tbody></table></div></section>
+  </main>
+  <script src="/api.js"></script>
+  <script>
+    const esc = FWB.escapeHtml;
+    document.getElementById("logout").addEventListener("click", () => FWB.logout());
+    (async function () {
+      try {
+        const session = await FWB.initialize(["super_admin"]);
+        const data = await FWB.request("/api/admin/overview");
+        document.getElementById("welcome").textContent = "Signed in as " + session.user.name + " · live database metrics";
+        document.getElementById("totalFaculty").textContent = data.totals.faculty_count;
+        document.getElementById("totalCourses").textContent = data.totals.course_count;
+        document.getElementById("fairness").textContent = Number(data.totals.fairness_score).toFixed(2);
+        document.getElementById("average").textContent = Number(data.totals.average_workload).toFixed(1) + " hrs";
+        document.getElementById("departmentRows").innerHTML = data.departments.map(department =>
+          "<tr><td>" + esc(department.department) + "</td><td>" + department.faculty_count + "</td><td>" +
+          department.course_count + "</td><td>" + Number(department.average_workload).toFixed(1) + " hrs</td><td>" +
+          Number(department.fairness_score).toFixed(2) + "</td><td>" + department.overloaded_count +
+          '</td><td><a href="/college_details.html?metric=workload&department=' + department.department_id + '">Open</a></td></tr>'
+        ).join("") || '<tr><td colspan="7">No department data available.</td></tr>';
+        const maxLoad = Math.max(1, ...data.departments.map(item => Number(item.average_workload)));
+        document.getElementById("workloadChart").innerHTML = data.departments.map(department =>
+          '<div class="chart-row"><span>' + esc(department.department) + '</span><div class="track"><span style="width:' +
+          Math.round(department.average_workload / maxLoad * 100) + '%"></span></div><strong>' +
+          Number(department.average_workload).toFixed(1) + " hrs</strong></div>"
+        ).join("") || '<p class="sub">No workload data available.</p>';
+        const alerts = data.departments.flatMap(department => department.faculty
+          .filter(person => person.status !== "normal")
+          .map(person => Object.assign({ department: department.department }, person)));
+        document.getElementById("alerts").innerHTML = alerts.map(person =>
+          "<tr><td>" + esc(person.name) + " (" + esc(person.facultyID) + ")</td><td>" + esc(person.department) +
+          "</td><td>" + person.load + " hrs</td><td>" + person.max_workload + ' hrs</td><td><span class="badge ' +
+          person.status + '">' + person.status.replace("_", " ") + "</span></td></tr>"
+        ).join("") || '<tr><td colspan="5">No faculty near or above workload limits.</td></tr>';
+        document.getElementById("sharedRows").innerHTML = data.shared_faculty.map(person =>
+          "<tr><td>" + esc(person.name) + " (" + esc(person.login_id) + ")</td><td>" + esc(person.home_department) +
+          "</td><td>" + esc(person.shared_with) + "</td><td>" + person.borrowed_hours + " hrs</td><td>" + person.total_load + " hrs</td></tr>"
+        ).join("") || '<tr><td colspan="5">No faculty are currently teaching in another department.</td></tr>';
+      } catch (error) { document.getElementById("error").textContent = error.message; }
+    })();
+  </script>
+</body>
+</html>

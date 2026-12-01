@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Manage HODs - Faculty Workload Balancer</title>
+  <style>
+    *{box-sizing:border-box}body{font-family:Inter,Arial,sans-serif;background:#f4f7fb;margin:0;padding:22px;color:#0f172a}
+    .wrap{max-width:1100px;margin:auto}.top{display:flex;justify-content:space-between;align-items:center;gap:10px}
+    h1{font-size:21px;margin:0}.sub{color:#64748b;font-size:13px;margin-top:5px}.nav{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+    a,button{padding:9px 12px;border-radius:8px}a{background:#fff;border:1px solid #e2e8f0;text-decoration:none;color:#0f172a;font-size:13px}
+    button{border:0;background:#0b61d6;color:#fff;cursor:pointer}.secondary{background:#fff;color:#334155;border:1px solid #e2e8f0}
+    .card{background:#fff;padding:17px;border-radius:12px;box-shadow:0 6px 18px #0206170f;margin-top:14px}
+    .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}
+    label{display:block;font-size:12px;font-weight:700;color:#475569}input{width:100%;margin-top:5px;padding:9px;border:1px solid #dbe2ea;border-radius:8px}
+    table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:10px;border-bottom:1px solid #eef2f7;font-size:13px}
+    .message{color:#b91c1c;font-size:13px;min-height:18px}.temp{color:#075985;font-weight:700;word-break:break-all}
+    .hidden{display:none}.actions{white-space:nowrap}.actions button{margin:2px}.danger{background:#fff;color:#b91c1c;border:1px solid #fecaca}
+    .credential{margin-top:12px;padding:12px;border:1px solid #bae6fd;border-radius:8px;background:#f0f9ff}
+    .credential code{display:block;margin:8px 0;color:#075985;font-weight:700;word-break:break-all}
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <header class="top"><div><h1>HOD accounts</h1><div class="sub" id="welcome"></div></div>
+      <nav class="nav"><a href="/super_admin_dashboard.html">Dashboard</a><a href="/college_status.html">College status</a><button class="secondary" id="logout" type="button">Sign out</button></nav>
+    </header>
+    <section class="card">
+      <h2 id="formTitle" style="font-size:16px">Create department HOD</h2>
+      <form id="hodForm">
+        <div class="grid">
+          <label>HOD ID<input name="login_id" required></label>
+          <label>Full name<input name="name" required></label>
+          <label>Email<input name="email" type="email"></label>
+          <label>Department<input name="department" required></label>
+          <label>Initial password<input name="initial_password" type="password" minlength="10" required autocomplete="new-password"></label>
+        </div>
+        <p class="sub" id="passwordHint">The HOD must change this password at first login. One HOD account is allowed per department.</p>
+        <button type="submit" id="saveHod">Create HOD account</button><button class="secondary" id="cancelEdit" type="button" style="display:none">Cancel</button>
+        <div id="formMessage" class="message" role="alert"></div>
+      </form>
+    </section>
+    <section class="card">
+      <h2 style="font-size:16px">Existing HOD accounts</h2>
+      <p class="sub">Passwords are stored as hashes and cannot be viewed later. Reset creates a temporary password shown once.</p>
+      <div style="overflow:auto"><table><thead><tr><th>HOD ID</th><th>Name</th><th>Email</th><th>Department</th><th>Actions</th></tr></thead><tbody id="hodRows"></tbody></table></div>
+      <div id="credential" class="credential hidden" role="status"><strong id="credentialTitle"></strong><code id="credentialValue"></code><button class="secondary" id="hideCredential" type="button">Hide password</button></div>
+      <div id="tableMessage" class="message" role="status"></div>
+    </section>
+  </main>
+  <script src="/api.js"></script>
+  <script>
+    const form = document.getElementById("hodForm");
+    let hods = [];
+    let editingId = null;
+    function showCredential(title, password) {
+      document.getElementById("credentialTitle").textContent = title;
+      document.getElementById("credentialValue").textContent = password;
+      document.getElementById("credential").classList.remove("hidden");
+    }
+    function hideCredential() {
+      document.getElementById("credentialValue").textContent = "";
+      document.getElementById("credential").classList.add("hidden");
+    }
+    function openCreate() {
+      editingId = null;
+      form.reset();
+      form.login_id.disabled = false;
+      form.initial_password.disabled = false;
+      form.initial_password.required = true;
+      document.getElementById("formTitle").textContent = "Create department HOD";
+      document.getElementById("saveHod").textContent = "Create HOD account";
+      document.getElementById("passwordHint").textContent = "The HOD must change this password at first login. One HOD account is allowed per department.";
+      document.getElementById("cancelEdit").style.display = "none";
+      document.getElementById("formMessage").textContent = "";
+    }
+    function openEdit(id) {
+      const hod = hods.find(item => item.id === id);
+      if (!hod) return;
+      hideCredential();
+      editingId = id;
+      form.login_id.value = hod.login_id;
+      form.login_id.disabled = false;
+      form.elements["name"].value = hod.name;
+      form.email.value = hod.email || "";
+      form.department.value = hod.department;
+      form.initial_password.value = "";
+      form.initial_password.required = false;
+      form.initial_password.disabled = true;
+      document.getElementById("formTitle").textContent = "Edit HOD account";
+      document.getElementById("saveHod").textContent = "Save changes";
+      document.getElementById("passwordHint").textContent = "Existing passwords cannot be viewed. Use Reset password to issue a new temporary password.";
+      document.getElementById("cancelEdit").style.display = "";
+      document.getElementById("formMessage").textContent = "";
+      form.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+    async function load() {
+      const result = await FWB.request("/api/admin/hods");
+      hods = result.hods;
+      document.getElementById("hodRows").innerHTML = hods.map(hod =>
+        "<tr><td>" + FWB.escapeHtml(hod.login_id) + "</td><td>" + FWB.escapeHtml(hod.name) +
+        "</td><td>" + FWB.escapeHtml(hod.email || "—") + "</td><td>" + FWB.escapeHtml(hod.department) +
+        '</td><td class="actions"><button class="secondary edit" data-id="' + hod.id + '" type="button">Edit</button>' +
+        '<button class="secondary reset" data-id="' + hod.id + '" type="button">Reset password</button>' +
+        '<button class="danger delete" data-id="' + hod.id + '" type="button">Delete</button></td></tr>'
+      ).join("");
+      document.querySelectorAll(".edit").forEach(button => button.addEventListener("click", () => openEdit(Number(button.dataset.id))));
+      document.querySelectorAll(".reset").forEach(button => button.addEventListener("click", async function () {
+        if (!confirm("Reset this HOD password and end their active sessions?")) return;
+        try {
+          const value = await FWB.request("/api/admin/users/" + button.dataset.id + "/reset-password", { method: "POST" });
+          showCredential("Temporary password (shown once; change it at next login)", value.temporary_password);
+        } catch (error) { document.getElementById("tableMessage").textContent = error.message; }
+      }));
+      document.querySelectorAll(".delete").forEach(button => button.addEventListener("click", async function () {
+        const hod = hods.find(item => item.id === Number(button.dataset.id));
+        if (!hod || !confirm("Delete HOD login for " + hod.name + "? The department's faculty, courses and timetable will remain.")) return;
+        try {
+          await FWB.request("/api/admin/hods/" + hod.id, { method: "DELETE" });
+          hideCredential();
+          if (editingId === hod.id) openCreate();
+          await load();
+        } catch (error) { document.getElementById("tableMessage").textContent = error.message; }
+      }));
+    }
+    document.getElementById("logout").addEventListener("click", () => FWB.logout().catch(error => {
+      document.getElementById("tableMessage").textContent = error.message;
+    }));
+    document.getElementById("cancelEdit").addEventListener("click", openCreate);
+    document.getElementById("hideCredential").addEventListener("click", hideCredential);
+    form.addEventListener("submit", async function (event) {
+      event.preventDefault();
+      const message = document.getElementById("formMessage"); message.textContent = "";
+      const initialPassword = form.initial_password.value;
+      try {
+        const payload = {
+          login_id: form.login_id.value.trim(), name: form.elements["name"].value.trim(),
+          email: form.email.value.trim(), department: form.department.value.trim()
+        };
+        if (editingId === null) {
+          payload.initial_password = initialPassword;
+          await FWB.request("/api/admin/hods", { method: "POST", body: payload });
+          showCredential("Initial password (shown once; change it at first login)", initialPassword);
+          openCreate();
+          message.textContent = "HOD account created.";
+        } else {
+          await FWB.request("/api/admin/hods/" + editingId, { method: "PUT", body: payload });
+          openCreate();
+          message.textContent = "HOD account updated.";
+        }
+        await load();
+      } catch (error) { message.textContent = error.message; }
+    });
+    (async function init() {
+      try {
+        const session = await FWB.initialize(["super_admin"]);
+        document.getElementById("welcome").textContent = "Signed in as " + session.user.name;
+        await load();
+        openCreate();
+      } catch (error) { document.getElementById("tableMessage").textContent = error.message; }
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>First-time setup - Faculty Workload Balancer</title>
+  <style>
+    *{box-sizing:border-box}body{font-family:Arial,sans-serif;background:#f4f7fb;min-height:100vh;display:grid;place-items:center;margin:0;padding:20px;color:#0f172a}
+    main{background:#fff;width:100%;max-width:480px;padding:28px;border-radius:14px;box-shadow:0 8px 32px #02061712}
+    h1{font-size:22px;margin:0 0 8px}.sub{color:#64748b;font-size:14px;margin-bottom:20px}
+    label{display:block;font-size:13px;font-weight:600;margin:12px 0 5px}
+    input{width:100%;padding:11px;border:1px solid #dbe2ea;border-radius:8px}
+    button{width:100%;margin-top:18px;border:0;border-radius:8px;padding:12px;background:#0b61d6;color:#fff;font-weight:700;cursor:pointer}
+    .message{color:#b91c1c;min-height:20px;font-size:13px;margin-top:12px}
+    .note{font-size:12px;color:#64748b}
+  </style>
+</head>
+<body>
+  <main>
+    <h1>First-time setup</h1>
+    <div class="sub">Create the first Super Admin account. Setup closes permanently after this account is created.</div>
+    <form id="setupForm">
+      <label for="loginId">Super Admin ID</label><input id="loginId" name="login_id" required autocomplete="username">
+      <label for="name">Name</label><input id="name" name="name" required autocomplete="name">
+      <label for="email">Email</label><input id="email" name="email" type="email" autocomplete="email">
+      <label for="password">Password (minimum 12 characters)</label><input id="password" name="password" type="password" minlength="12" required autocomplete="new-password">
+      <button type="submit">Create Super Admin</button>
+      <div id="message" class="message" role="alert"></div>
+    </form>
+    <p class="note">There is no public signup. Additional HOD and Faculty accounts are created by authorized administrators.</p>
+  </main>
+  <script src="/api.js"></script>
+  <script>
+    document.getElementById("setupForm").addEventListener("submit", async function (event) {
+      event.preventDefault();
+      const message = document.getElementById("message");
+      message.textContent = "";
+      const form = event.currentTarget;
+      try {
+        const result = await FWB.request("/api/setup", {
+          method: "POST",
+          body: {
+            login_id: form.elements["login_id"].value.trim(),
+            name: form.elements["name"].value.trim(),
+            email: form.elements["email"].value.trim(),
+            password: form.elements["password"].value
+          }
+        });
+        location.replace(result.redirect);
+      } catch (error) {
+        message.textContent = error.message;
+      }
+    });
+  </script>
+</body>
+</html>

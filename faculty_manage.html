@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Faculty Management - Faculty Workload Balancer</title>
+  <style>
+    *{box-sizing:border-box}body{font-family:Inter,Arial,sans-serif;background:#f4f7fb;margin:0;padding:20px;color:#0f172a}
+    .wrap{max-width:1300px;margin:auto}.top{display:flex;align-items:center;justify-content:space-between;gap:12px}
+    h1{font-size:21px;margin:0}.sub{color:#64748b;font-size:13px;margin-top:5px}
+    .nav{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.link,button{border-radius:8px;padding:9px 12px}
+    .link{background:#fff;border:1px solid #e2e8f0;text-decoration:none;color:#0f172a;font-size:13px}
+    button{border:0;background:#0b61d6;color:#fff;cursor:pointer}.secondary{background:#fff;color:#334155;border:1px solid #e2e8f0}
+    .danger{background:#fff;color:#b91c1c;border:1px solid #fecaca}
+    .card{background:#fff;padding:16px;border-radius:12px;box-shadow:0 6px 18px #0206170f;margin-top:14px}
+    .toolbar{display:flex;justify-content:space-between;align-items:center;gap:12px}.toolbar h2{font-size:16px;margin:0}
+    table{width:100%;border-collapse:collapse;overflow:auto}th,td{text-align:left;padding:10px;border-bottom:1px solid #eef2f7;font-size:13px;vertical-align:middle}
+    th{color:#475569}.actions{white-space:nowrap}.actions button{margin-right:5px;font-size:12px}
+    .shared{color:#075985;background:#e0f2fe;padding:4px 8px;border-radius:99px;font-size:11px}
+    .form-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px}
+    label{display:block;font-size:12px;font-weight:700;color:#475569}
+    input,select{width:100%;padding:9px;border:1px solid #e2e8f0;border-radius:8px;margin-top:5px;background:#fff}
+    .semester-filter{display:flex;align-items:center;gap:8px;color:#475569;font-size:12px;font-weight:700}.semester-filter select{width:auto;margin:0}
+    .message{margin:10px 0;color:#b91c1c;font-size:13px;min-height:18px}.hint{color:#64748b;font-size:12px}
+    .hidden{display:none}
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <header class="top">
+      <div><h1>Faculty Management</h1><div class="sub" id="departmentLabel">Loading department…</div></div>
+      <nav class="nav">
+        <a class="link" href="/hod_dashboard.html">Dashboard</a>
+        <a class="link" href="/manage_courses_allocations.html">Courses & allocation</a>
+        <a class="link" href="/shared_faculty.html">Shared faculty</a>
+        <button class="secondary" id="logout" type="button">Sign out</button>
+      </nav>
+    </header>
+
+    <section class="card">
+      <div class="toolbar"><h2>Department faculty</h2><div class="semester-filter">Workload semester<select id="semesterFilter"><option value="1">Semester 1</option><option value="2">Semester 2</option></select></div><button id="openAdd" type="button">+ Add Faculty</button></div>
+      <div class="hint" style="margin-top:8px">Shared faculty can be assigned to courses, but only their home department can edit, reset, or delete their account.</div>
+      <div style="overflow:auto;margin-top:8px">
+        <table aria-label="Faculty accounts">
+          <thead><tr><th>Faculty ID</th><th>Name</th><th>Email</th><th>Home department</th><th>Expertise / choices</th><th id="loadHeader">Load</th><th>Access</th><th>Actions</th></tr></thead>
+          <tbody id="facultyRows"></tbody>
+        </table>
+      </div>
+      <div id="tableMessage" class="message" role="status"></div>
+    </section>
+
+    <section class="card hidden" id="formCard">
+      <h2 id="formTitle" style="font-size:16px">Add Faculty</h2>
+      <form id="facultyForm">
+        <div class="form-grid">
+          <label>Faculty ID<input name="faculty_id" required maxlength="80"></label>
+          <label>Full name<input name="name" required maxlength="120"></label>
+          <label>Email<input name="email" type="email"></label>
+          <label>Initial password<input name="initial_password" type="password" minlength="10" autocomplete="new-password"></label>
+          <label>Expertise<input name="expertise" placeholder="Databases, AI"></label>
+          <label>Preferred courses (codes/names, comma-separated)<input name="preferred_courses" placeholder="CS101, Data Structures"></label>
+          <label>Maximum workload (hours/week)<input name="max_workload" type="number" min="0" max="100" value="16" required></label>
+        </div>
+        <div class="hint" id="passwordHint" style="margin-top:8px">The faculty member must change this password at first login.</div>
+        <div style="margin-top:12px"><button type="submit">Save Faculty</button><button type="button" class="secondary" id="cancelForm" style="margin-left:6px">Cancel</button></div>
+        <div id="formMessage" class="message" role="alert"></div>
+      </form>
+    </section>
+
+    <section class="card hidden" id="temporaryPasswordCard">
+      <h2 style="font-size:16px">Initial / temporary password</h2>
+      <p class="hint">Copy this password and give it to the faculty member. It is shown only once; they must change it at first login.</p>
+      <p><strong id="temporaryPassword"></strong></p>
+      <button id="closeTemporaryPassword" type="button">Done</button>
+    </section>
+  </main>
+  <script src="/api.js"></script>
+  <script>
+    let facultyList = [];
+    let editingId = null;
+    const semesterFilter = document.getElementById("semesterFilter");
+    const formCard = document.getElementById("formCard");
+    const form = document.getElementById("facultyForm");
+    function showMessage(id, text) { document.getElementById(id).textContent = text || ""; }
+    async function loadFaculty() {
+      const semester = semesterFilter.value;
+      const result = await FWB.request("/api/faculty?semester=" + semester);
+      document.getElementById("loadHeader").textContent = "Load · Semester " + semester;
+      facultyList = result.faculty;
+      const tbody = document.getElementById("facultyRows");
+      tbody.innerHTML = "";
+      facultyList.forEach(function (person) {
+        const row = document.createElement("tr");
+        const safe = FWB.escapeHtml;
+        const controls = person.shared
+          ? '<span class="shared">Shared · read only</span>'
+          : '<button class="secondary edit" type="button" data-id="' + person.id + '">Edit</button>' +
+            '<button class="secondary reset" type="button" data-id="' + person.id + '">Reset password</button>' +
+            '<button class="danger delete" type="button" data-id="' + person.id + '">Delete</button>';
+        row.innerHTML =
+          "<td>" + safe(person.facultyID) + "</td><td>" + safe(person.name) + "</td><td>" + safe(person.email || "—") +
+          "</td><td>" + safe(person.home_department) + "</td><td>" + safe(person.expertise || "—") +
+          "<br><span class=\"hint\">Choices: " + safe(person.preferred_courses || "—") +
+          "</span></td><td>" + person.current_load + " / " + (person.max_workload || "—") +
+          " hrs</td><td>" + (person.shared ? '<span class="shared">Shared</span>' : "Home department") +
+          "</td><td class=\"actions\">" + controls + "</td>";
+        tbody.appendChild(row);
+      });
+      tbody.querySelectorAll(".edit").forEach(button => button.addEventListener("click", () => openEdit(Number(button.dataset.id))));
+      tbody.querySelectorAll(".reset").forEach(button => button.addEventListener("click", () => resetPassword(Number(button.dataset.id))));
+      tbody.querySelectorAll(".delete").forEach(button => button.addEventListener("click", () => deleteFaculty(Number(button.dataset.id))));
+    }
+    function openAdd() {
+      editingId = null;
+      form.reset();
+      document.getElementById("temporaryPasswordCard").classList.add("hidden");
+      form.faculty_id.disabled = false;
+      form.max_workload.value = "16";
+      form.initial_password.required = true;
+      form.initial_password.disabled = false;
+      document.getElementById("formTitle").textContent = "Add Faculty Account";
+      document.getElementById("passwordHint").textContent = "Required. The faculty member must change this password at first login.";
+      showMessage("formMessage", "");
+      formCard.classList.remove("hidden");
+    }
+    function openEdit(id) {
+      const person = facultyList.find(item => item.id === id);
+      if (!person || person.shared) return;
+      document.getElementById("temporaryPasswordCard").classList.add("hidden");
+      editingId = id;
+      form.faculty_id.value = person.facultyID;
+      form.faculty_id.disabled = true;
+      form.elements["name"].value = person.name;
+      form.email.value = person.email || "";
+      form.expertise.value = person.expertise || "";
+      form.preferred_courses.value = person.preferred_courses || "";
+      form.max_workload.value = person.max_workload;
+      form.initial_password.required = false;
+      form.initial_password.disabled = true;
+      document.getElementById("formTitle").textContent = "Edit Faculty Profile";
+      document.getElementById("passwordHint").textContent = "Use Reset password to issue a temporary password.";
+      showMessage("formMessage", "");
+      formCard.classList.remove("hidden");
+    }
+    async function resetPassword(id) {
+      if (!confirm("Reset this faculty member's password?")) return;
+      try {
+        const result = await FWB.request("/api/faculty/" + id + "/reset-password", { method: "POST" });
+        document.getElementById("temporaryPassword").textContent = result.temporary_password;
+        document.getElementById("temporaryPasswordCard").classList.remove("hidden");
+      } catch (error) { showMessage("tableMessage", error.message); }
+    }
+    async function deleteFaculty(id) {
+      if (!confirm("Delete this home-department faculty account and its timetable allocations?")) return;
+      try { await FWB.request("/api/faculty/" + id, { method: "DELETE" }); await loadFaculty(); }
+      catch (error) { showMessage("tableMessage", error.message); }
+    }
+    document.getElementById("openAdd").addEventListener("click", openAdd);
+    semesterFilter.addEventListener("change", () => loadFaculty().catch(error => showMessage("tableMessage", error.message)));
+    document.getElementById("cancelForm").addEventListener("click", () => formCard.classList.add("hidden"));
+    document.getElementById("closeTemporaryPassword").addEventListener("click", () => document.getElementById("temporaryPasswordCard").classList.add("hidden"));
+    document.getElementById("logout").addEventListener("click", () => FWB.logout().catch(error => showMessage("tableMessage", error.message)));
+    form.addEventListener("submit", async function (event) {
+      event.preventDefault();
+      showMessage("formMessage", "");
+      const initialPassword = form.initial_password.value;
+      const payload = {
+        faculty_id: form.faculty_id.value.trim(), name: form.elements["name"].value.trim(), email: form.email.value.trim(),
+        expertise: form.expertise.value.trim(), preferred_courses: form.preferred_courses.value.trim(),
+        max_workload: Number(form.max_workload.value)
+      };
+      try {
+        if (editingId === null) {
+          payload.initial_password = initialPassword;
+          await FWB.request("/api/faculty", { method: "POST", body: payload });
+          document.getElementById("temporaryPassword").textContent = initialPassword;
+          document.getElementById("temporaryPasswordCard").classList.remove("hidden");
+          showMessage("tableMessage", "Faculty account created. Share the displayed initial password securely.");
+        } else {
+          await FWB.request("/api/faculty/" + editingId, { method: "PUT", body: payload });
+        }
+        formCard.classList.add("hidden");
+        await loadFaculty();
+      } catch (error) { showMessage("formMessage", error.message); }
+    });
+    (async function init() {
+      try {
+        const session = await FWB.initialize(["hod"]);
+        document.getElementById("departmentLabel").textContent = session.user.department + " · signed in as " + session.user.name;
+        await loadFaculty();
+      } catch (error) { showMessage("tableMessage", error.message); }
+    })();
+  </script>
+</body>
+</html>

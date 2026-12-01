@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Super Admin - Faculty Workload Balancer</title>
+  <style>
+    *{box-sizing:border-box}body{font-family:Inter,Arial,sans-serif;background:#f4f7fb;margin:0;padding:24px;color:#0f172a}
+    .wrap{max-width:1200px;margin:auto}header{display:flex;align-items:center;justify-content:space-between;gap:12px}
+    h1{font-size:21px;margin:0}.sub{color:#64748b;font-size:13px;margin-top:5px}.actions{display:flex;gap:9px;flex-wrap:wrap}
+    .link,button{padding:10px 13px;border-radius:8px}.link{background:#fff;border:1px solid #e2e8f0;text-decoration:none;color:#0f172a}
+    button{background:#0b61d6;color:#fff;border:0;cursor:pointer}
+    .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:14px;margin-top:20px}
+    .metric{display:block;background:#fff;padding:19px;border-radius:12px;box-shadow:0 6px 18px #0206170f;text-decoration:none;color:#0f172a}
+    .metric strong{display:block;font-size:24px;margin-top:6px}.metric span{color:#64748b;font-size:13px}
+    .card{background:#fff;padding:18px;border-radius:12px;box-shadow:0 6px 18px #0206170f;margin-top:16px}
+    .error{color:#b91c1c;font-size:13px}
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <header><div><h1>Super Admin Dashboard</h1><div id="welcome" class="sub">College-wide administration</div></div>
+      <div class="actions"><a class="link" href="/manage_hods.html">Manage HOD accounts</a><a class="link" href="/college_status.html">Overall college status</a><button id="logout" type="button">Sign out</button></div>
+    </header>
+    <section class="grid">
+      <a class="metric" href="/college_details.html?metric=faculty"><span>Total faculty</span><strong id="facultyTotal">—</strong></a>
+      <a class="metric" href="/college_details.html?metric=courses"><span>Total courses</span><strong id="courseTotal">—</strong></a>
+      <a class="metric" href="/college_details.html?metric=fairness"><span>Fairness score</span><strong id="fairness">—</strong></a>
+      <a class="metric" href="/college_details.html?metric=workload"><span>Average workload (hrs/week)</span><strong id="average">—</strong></a>
+    </section>
+    <section class="card"><h2 style="font-size:16px">Departments</h2><p id="departmentSummary" class="sub">Loading live database metrics…</p><div id="error" class="error"></div></section>
+  </main>
+  <script src="/api.js"></script>
+  <script>
+    document.getElementById("logout").addEventListener("click", () => FWB.logout());
+    (async function () {
+      try {
+        const session = await FWB.initialize(["super_admin"]);
+        const report = await FWB.request("/api/admin/overview");
+        document.getElementById("welcome").textContent = "Welcome, " + session.user.name;
+        document.getElementById("facultyTotal").textContent = report.totals.faculty_count;
+        document.getElementById("courseTotal").textContent = report.totals.course_count;
+        document.getElementById("fairness").textContent = Number(report.totals.fairness_score).toFixed(2);
+        document.getElementById("average").textContent = Number(report.totals.average_workload).toFixed(1);
+        document.getElementById("departmentSummary").textContent = report.departments.length
+          ? report.departments.map(item => item.department + ": " + item.faculty_count + " faculty, " + item.course_count + " courses").join(" · ")
+          : "No departments have been created yet. Add the first HOD account to create a department.";
+      } catch (error) { document.getElementById("error").textContent = error.message; }
+    })();
+  </script>
+</body>
+</html>

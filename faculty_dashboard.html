@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Faculty Dashboard - Faculty Workload Balancer</title>
+  <style>
+    *{box-sizing:border-box}body{font-family:Inter,Arial,sans-serif;background:#f4f7fb;margin:0;padding:24px;color:#0f172a}
+    .wrap{max-width:1300px;margin:auto}header{display:flex;align-items:center;justify-content:space-between;gap:12px}
+    h1{font-size:21px;margin:0}.subtitle{font-size:13px;color:#64748b;margin-top:5px}
+    .btn{border-radius:8px;padding:9px 12px;border:1px solid #e2e8f0;background:#fff;color:#0f172a;cursor:pointer}
+    .term-select{font-size:12px;color:#475569}.term-select select{margin-left:5px;padding:8px;border:1px solid #e2e8f0;border-radius:7px;background:#fff}
+    .layout{display:grid;grid-template-columns:270px minmax(0,1fr);gap:14px;margin-top:18px}
+    .card{background:#fff;padding:17px;border-radius:12px;box-shadow:0 6px 18px #0206170f}
+    .week{overflow:auto}.week table{width:100%;border-collapse:collapse;min-width:800px}
+    th,td{border:1px solid #e2e8f0;padding:8px;font-size:12px;text-align:center;min-width:75px}
+    th{background:#f8fafc}.day{background:#f8fafc;font-weight:700}
+    .workload{font-size:23px;font-weight:750;margin:8px 0}.limit{color:#64748b;font-size:12px}
+    .load-bar{height:8px;background:#e2e8f0;border-radius:99px;overflow:hidden;margin:10px 0}
+    .load-bar span{display:block;height:100%;background:#16a34a}
+    .breakdown{padding:0;list-style:none;margin:14px 0 0}.breakdown li{padding:6px 0;border-bottom:1px solid #f1f5f9;font-size:13px}
+    .badge{display:inline-block;padding:5px 8px;border-radius:99px;font-size:11px;font-weight:700}
+    .badge.normal{background:#dcfce7;color:#166534}.badge.near_limit{background:#fef3c7;color:#92400e}.badge.overloaded{background:#fee2e2;color:#991b1b}
+    .slot{min-height:58px;border-left:4px solid transparent;text-align:left;padding-left:5px}.slot strong{display:block;font-size:11px}.slot small{display:block;color:#475569;margin-top:3px}
+    .error{color:#b91c1c;font-size:13px;margin-top:12px}
+    @media(max-width:850px){.layout{grid-template-columns:1fr}}
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <header>
+      <div><h1>Faculty Dashboard</h1><div id="welcome" class="subtitle">Loading your information…</div></div>
+      <div><label class="term-select">Semester <select id="semesterSelect"><option value="1">Semester 1</option><option value="2">Semester 2</option></select></label> <button class="btn" id="refresh" type="button">Refresh</button> <button class="btn" id="logout" type="button">Sign out</button></div>
+    </header>
+    <div class="layout">
+      <section class="card">
+        <h2 style="font-size:16px;margin:0">Workload</h2>
+        <div class="workload" id="workloadText">—</div>
+        <div class="limit" id="workloadLimit"></div>
+        <div class="load-bar"><span id="workloadBar" style="width:0%"></span></div>
+        <span class="badge normal" id="workloadStatus">Loading</span>
+        <h3 style="font-size:14px;margin:20px 0 5px">Department breakdown</h3>
+        <ul class="breakdown" id="breakdown"></ul>
+        <div id="error" class="error" role="alert"></div>
+      </section>
+      <section class="card week">
+        <h2 id="timetableTitle" style="font-size:16px;margin:0 0 12px">My weekly timetable</h2>
+        <div id="legend" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px"></div>
+        <table>
+          <thead id="timetableHead"></thead>
+          <tbody id="timetableBody"></tbody>
+        </table>
+      </section>
+    </div>
+  </main>
+  <script src="/api.js"></script>
+  <script>
+    const allDays = ["Monday","Tuesday","Wednesday","Thursday","Friday","Saturday","Sunday"];
+    const colors = ["#dbeafe","#dcfce7","#fef3c7","#fce7f3","#ede9fe","#cffafe","#ffedd5"];
+    const esc = FWB.escapeHtml;
+    document.getElementById("logout").addEventListener("click", () => FWB.logout().catch(showError));
+    document.getElementById("refresh").addEventListener("click", load);
+    document.getElementById("semesterSelect").addEventListener("change", load);
+    function showError(error) { document.getElementById("error").textContent = error.message || String(error); }
+    function colorFor(id) { return colors[Math.abs(Number(id) || 0) % colors.length]; }
+    async function load() {
+      document.getElementById("error").textContent = "";
+      try {
+        await FWB.initialize(["faculty"]);
+        const semester = document.getElementById("semesterSelect").value;
+        const data = await FWB.request("/api/me?semester=" + semester);
+        document.getElementById("welcome").textContent = data.faculty.name + " · " + data.faculty.home_department + " · " + data.faculty.facultyID;
+        document.getElementById("workloadText").textContent = data.workload.total + " / " + (data.workload.max || "—") + " hrs";
+        document.getElementById("workloadLimit").textContent = "Semester " + semester + " weekly hours across all departments";
+        document.getElementById("timetableTitle").textContent = "My weekly timetable · Semester " + semester;
+        const percent = data.workload.max ? Math.min(100, Math.round(data.workload.total / data.workload.max * 100)) : 0;
+        const bar = document.getElementById("workloadBar");
+        bar.style.width = percent + "%";
+        bar.style.background = data.workload.status === "overloaded" ? "#dc2626" : data.workload.status === "near_limit" ? "#d97706" : "#16a34a";
+        const badge = document.getElementById("workloadStatus");
+        badge.className = "badge " + data.workload.status;
+        badge.textContent = data.workload.status.replace("_", " ");
+        document.getElementById("breakdown").innerHTML = data.workload.breakdown.length
+          ? data.workload.breakdown.map(item => "<li>" + esc(item.department) + ": <strong>" + item.hours + " hrs</strong></li>").join("")
+          : "<li>No allocated classes yet.</li>";
+
+        const departments = new Map();
+        data.timetable.forEach(item => departments.set(item.department_id, item.department_name));
+        document.getElementById("legend").innerHTML = Array.from(departments.entries()).map(([id, name]) =>
+          '<span style="background:' + colorFor(id) + ';padding:5px 8px;border-radius:6px;font-size:11px">' + esc(name) + "</span>"
+        ).join("");
+        const periods = data.period_count;
+        const days = allDays.slice(0, data.working_days);
+        document.getElementById("timetableHead").innerHTML = "<tr><th>Day / Period</th>" +
+          Array.from({ length: periods }, (_, index) => "<th>" + (index + 1) + "</th>").join("") + "</tr>";
+        const schedule = new Map(data.timetable.map(item => [item.day + "|" + item.period, item]));
+        document.getElementById("timetableBody").innerHTML = days.map(day =>
+          "<tr><td class=\"day\">" + day + "</td>" + Array.from({ length: periods }, (_, index) => {
+            const item = schedule.get(day + "|" + (index + 1));
+            if (!item) return "<td>—</td>";
+            return '<td><div class="slot" style="background:' + colorFor(item.department_id) + ';border-color:#64748b"><strong>' +
+              esc(item.course_code) + " · " + esc(item.course_name) + '</strong><small>' + esc(item.department_name) +
+              " · Year " + esc(item.year) + "</small></div></td>";
+          }).join("") + "</tr>"
+        ).join("");
+      } catch (error) { showError(error); }
+    }
+    load();
+  </script>
+</body>
+</html>
